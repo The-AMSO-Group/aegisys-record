@@ -1,0 +1,54 @@
+{
+  "name": "@aegisys/record",
+  "version": "0.1.0",
+  "description": "Flight recorder for agent-built apps. Signed, verifiable decision records \u2014 Aegisys Record Spec v1.0.0.",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "bin": {
+    "aegis-record": "./dist/cli.js",
+    "aegis-verify": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts src/cli.ts --format cjs,esm --dts --clean",
+    "test": "vitest run"
+  },
+  "keywords": [
+    "audit",
+    "verifiable",
+    "ed25519",
+    "merkle",
+    "ai-agents",
+    "flight-recorder",
+    "decision-record"
+  ],
+  "license": "Apache-2.0",
+  "author": "Aegisys Engineering <engineering@aegisys.io>",
+  "homepage": "https://spec.aegisys.io/record/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/The-AMSO-Group/aegisys-record.git"
+  },
+  "dependencies": {
+    "@noble/ed25519": "^2.1.0",
+    "@noble/hashes": "^1.4.0",
+    "ajv": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "tsup": "^8.1.0",
+    "typescript": "^5.4.0",
+    "vitest": "^1.6.0"
+  }
+}

@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.aegisys.io/record/v1.0.0/schema.json",
+  "title": "Decision Record",
+  "description": "Open, versioned record of one governed decision made by an autonomous actor. Emitted by any system that wants its actions to be independently auditable. Version 1.0.0 of the Decision Record format. See https://spec.aegisys.io/record/ for the full spec and motivation.",
+  "type": "object",
+  "required": [
+    "_spec",
+    "_canonical_version",
+    "_kind",
+    "id",
+    "tenant_id",
+    "created_at"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "_spec": {
+      "description": "URI of the spec version this record conforms to. MUST match the $id of the schema used for validation.",
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://spec\\.aegisys\\.io/record/v[0-9]+\\.[0-9]+\\.[0-9]+/schema\\.json$"
+    },
+    "_canonical_version": {
+      "description": "Canonicalisation algorithm version. v1.0.0 uses canonical_version 1 (RFC 8785-adjacent JCS; see canonicalization.md).",
+      "type": "integer",
+      "enum": [1]
+    },
+    "_kind": {
+      "description": "Record discriminator. gateway_action = one governed tool call; audit_log = one state change; custom_* = reserved for vendor-specific extensions.",
+      "type": "string",
+      "pattern": "^(gateway_action|audit_log|custom_[a-z0-9_]{1,64})$"
+    },
+    "id": {
+      "description": "Globally unique record identifier (UUIDv4 or v7 RECOMMENDED).",
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-9][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+    },
+    "tenant_id": {
+      "description": "Identifier of the organization / tenant that owns the record. Opaque string; UUID RECOMMENDED.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "created_at": {
+      "description": "ISO-8601 UTC timestamp of record creation. MUST end with 'Z' or a numeric timezone offset; SHOULD be 'Z'.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "actor": {
+      "description": "The autonomous actor whose behaviour is described by this record.",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "Actor taxonomy. Closed enum — extensions MUST use '_kind: custom_*' records rather than new actor types.",
+          "type": "string",
+          "enum": [
+            "ai_agent",
+            "automated_system",
+            "iot_device",
+            "robotic_system",
+            "algorithmic_trader",
+            "clinical_ai",
+            "human",
+            "other"
+          ]
+        },
+        "id": {
+          "description": "Stable identifier of the actor (package id / account id / device serial).",
+          "type": "string",
+          "maxLength": 255
+        },
+        "name": {
+          "description": "Human-readable label for the actor.",
+          "type": "string",
+          "maxLength": 255
+        },
+        "version": {
+          "description": "Version of the actor at decision time (package version / firmware / model release).",
+          "type": ["integer", "string"]
+        }
+      }
+    },
+    "decision": {
+      "description": "Governance decision payload. REQUIRED for _kind='gateway_action'; optional otherwise.",
+      "type": "object",
+      "required": ["outcome"],
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "description": "Final decision. Closed enum.",
+          "type": "string",
+          "enum": ["ALLOWED", "DENIED", "GATED"]
+        },
+        "reason": {
+          "description": "Human-readable rationale for the decision.",
+          "type": "string"
+        },
+        "checks": {
+          "description": "Named sub-checks that produced the outcome (policy, rate-limit, identity, …).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "passed": { "type": "boolean" },
+              "reason": { "type": "string" },
+              "evidence": { "type": "object", "additionalProperties": true }
+            },
+            "required": ["passed"],
+            "additionalProperties": true
+          }
+        },
+        "latency_ms": {
+          "description": "Wall-clock milliseconds the decision evaluation took.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "action": {
+      "description": "What the actor asked to do. REQUIRED for _kind='gateway_action'.",
+      "type": "object",
+      "required": ["tool", "operation"],
+      "additionalProperties": false,
+      "properties": {
+        "tool": { "type": "string", "maxLength": 255 },
+        "operation": { "type": "string", "maxLength": 255 },
+        "request_data": { "type": ["object", "null"], "additionalProperties": true },
+        "response_data": { "type": ["object", "null"], "additionalProperties": true },
+        "response_filtered": { "type": "boolean" }
+      }
+    },
+    "change": {
+      "description": "State change payload. REQUIRED for _kind='audit_log'; describes the entity that changed.",
+      "type": "object",
+      "required": ["entity_type", "entity_id", "action"],
+      "additionalProperties": false,
+      "properties": {
+        "entity_type": { "type": "string", "maxLength": 128 },
+        "entity_id": { "type": "string", "maxLength": 255 },
+        "action": { "type": "string", "maxLength": 255 },
+        "actor_type": { "type": "string" },
+        "actor_id": { "type": ["string", "null"] },
+        "details": { "type": ["object", "null"], "additionalProperties": true }
+      }
+    },
+    "chain": {
+      "description": "Hash-chain linkage between records. 'previous_hash' is the SHA-256 of the prior record in the tenant's chain; 'entry_hash' is this record's own SHA-256.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "previous_hash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+        "entry_hash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "signature": {
+      "description": "Cryptographic proof of record authenticity. v1.0.0 supports Ed25519 (RFC 8032) over SHA-256(canonical(record)). Other suites MUST bump the spec version.",
+      "type": "object",
+      "required": ["algorithm", "public_key", "value", "signed_at"],
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "enum": ["ed25519"]
+        },
+        "public_key": {
+          "description": "32-byte Ed25519 public key, base64 (RFC 4648 standard alphabet, padding REQUIRED).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{43}=$"
+        },
+        "key_id": {
+          "description": "Opaque identifier of the signing key (maps to key-rotation registry).",
+          "type": "string",
+          "maxLength": 255
+        },
+        "value": {
+          "description": "64-byte Ed25519 signature, base64 (RFC 4648, padding REQUIRED).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{86}==$"
+        },
+        "signed_at": {
+          "description": "ISO-8601 UTC timestamp of signing.",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "message_hash": {
+          "description": "SHA-256 digest of the canonicalised record WITHOUT the 'signature' field. Hex-encoded, lowercase, 64 chars. This is what Ed25519 signed.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "inclusion_proof": {
+      "description": "Merkle inclusion proof binding this record to a published root (RFC 6962-adjacent binary Merkle tree; see merkle.md).",
+      "type": "object",
+      "required": ["root_hash", "leaf_index_hint", "path", "leaf_count", "published_at"],
+      "additionalProperties": false,
+      "properties": {
+        "root_hash": {
+          "description": "Published Merkle root (hex, 64 chars, lowercase).",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "leaf_index_hint": {
+          "description": "Zero-based index of the leaf at publication time. Advisory — verifiers MUST rely on 'path' for correctness.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "leaf_count": {
+          "description": "Total number of leaves in the published tree.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "published_at": {
+          "description": "ISO-8601 UTC timestamp the root was published.",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "publication_url": {
+          "description": "Optional public URL (IPFS / S3 / signed git tag) where the root is mirrored for witness-independent retrieval.",
+          "type": ["string", "null"],
+          "format": "uri"
+        },
+        "path": {
+          "description": "Sibling-hash path from the leaf to the root. Order is leaf-to-root; each step's 'position' is the sibling's location relative to the current node.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["hash", "position"],
+            "additionalProperties": false,
+            "properties": {
+              "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "position": { "type": "string", "enum": ["left", "right"] }
+            }
+          },
+          "minItems": 0
+        }
+      }
+    },
+    "trace": {
+      "description": "Distributed-trace linkage (OpenTelemetry-compatible). Verifiers MAY correlate a record with its emitting trace using these fields.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "trace_id": {
+          "description": "W3C Trace Context trace-id (32 hex chars).",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "span_id": {
+          "description": "W3C Trace Context span-id (16 hex chars).",
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "parent_span_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        }
+      }
+    },
+    "extensions": {
+      "description": "Vendor-specific payload bag. Ignored by spec-level verifiers but MUST round-trip through canonicalisation — changes here alter the record hash.",
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "_kind": { "const": "gateway_action" } } },
+      "then": { "required": ["decision", "action"] }
+    },
+    {
+      "if": { "properties": { "_kind": { "const": "audit_log" } } },
+      "then": { "required": ["change"] }
+    }
+  ]
+}

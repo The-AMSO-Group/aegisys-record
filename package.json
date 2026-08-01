@@ -1,0 +1,6 @@
+{
+  "name": "aegisys-record-monorepo",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "description": "Aegisys Record — the flight recorder for agent-built apps. SDK + CLI implementing the Aegisys Record Spec v1.0.0."
+}
